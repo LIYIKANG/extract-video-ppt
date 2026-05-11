@@ -1,6 +1,8 @@
-__pycache__/*
-build/*
-dist/*
-extract_video_ppt.egg-info/*
-video2ppt/__pycache__/*
+__pycache__/
+**/__pycache__/
+build/
+dist/
+*.egg-info/
 .DS_Store
+.extract-video-ppt-tmp-data/
+video2ppt/models/

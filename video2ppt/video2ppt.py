@@ -7,6 +7,7 @@ import click
 
 from .compare import compareImg
 from .images2pdf import images2pdf
+from .upscale import upscale
 
 DEFAULT_PATH = './.extract-video-ppt-tmp-data'
 DEFAULT_PDFNAME = 'output.pdf'
@@ -22,16 +23,21 @@ PDFNAME = DEFAULT_PDFNAME
 MAXDEGREE = DEFAULT_MAXDEGREE
 START_FRAME = 0
 END_FRAME = INFINITY
+UPSCALE = False
+UPSCALE_MODEL = 'edsr'
 
 @click.command()
 @click.option('--similarity', default = DEFAULT_MAXDEGREE, help = 'The similarity between this frame and the previous frame is less than this value and this frame will be saveed, default: %02g' % (DEFAULT_MAXDEGREE))
 @click.option('--pdfname', default = DEFAULT_PDFNAME, help = 'the name of output pdf file, default: %02s' % (DEFAULT_PDFNAME))
 @click.option('--start_frame', default = ZERO_SISG, help = 'start frame time point, default = %02s' % (ZERO_SISG))
 @click.option('--end_frame', default = INFINITY_SIGN, help = 'end frame time point, default = %02s' % (INFINITY_SIGN))
+@click.option('--upscale', is_flag=True, default=False, help='Enable AI super resolution (4x, EDSR model, downloads ~150MB on first use)')
+@click.option('--upscale_model', default='edsr', type=click.Choice(['edsr', 'lapsrn', 'espcn']), help='Super resolution model: edsr (best), lapsrn (balanced), espcn (fast). default: edsr')
 @click.argument('outputpath')
 @click.argument('url')
 def main(
-    similarity, pdfname, start_frame, end_frame, 
+    similarity, pdfname, start_frame, end_frame,
+    upscale, upscale_model,
     outputpath, url):
     global URL
     global OUTPUTPATH
@@ -39,6 +45,8 @@ def main(
     global PDFNAME
     global START_FRAME
     global END_FRAME
+    global UPSCALE
+    global UPSCALE_MODEL
 
     URL = url
     OUTPUTPATH = outputpath
@@ -46,6 +54,8 @@ def main(
     PDFNAME = pdfname
     START_FRAME = hms2second(start_frame)
     END_FRAME = hms2second(end_frame)
+    UPSCALE = upscale
+    UPSCALE_MODEL = upscale_model
 
     if START_FRAME >= END_FRAME:
         exitByPrint('start >= end can not work')
@@ -82,9 +92,10 @@ def start():
     lastFrame = []
     readedFrame = 0
 
+    savedCount = 0
     while(True):
-            click.clear()
-            print('process:' + str(math.floor(readedFrame / frameCount * 100)) + '%')
+            pct = math.floor(readedFrame / frameCount * 100)
+            print(f'process:{pct}% frames_saved:{savedCount}', flush=True)
             ret, frame = vcap.read()
             if ret:
                 if readedFrame >= frameCount:
@@ -106,8 +117,11 @@ def start():
 
                 if isWrite:
                     name = DEFAULT_PATH + '/frame'+ second2hms(math.ceil((readedFrame + START_FRAME * FPS) / FPS)) + '-' + str(lastDegree) + '.jpg'
-                    if not cv2.imwrite(name, frame):
+                    save_frame = upscale(frame, model_name=UPSCALE_MODEL) if UPSCALE else frame
+                    if not cv2.imwrite(name, save_frame, [cv2.IMWRITE_JPEG_QUALITY, 100]):
                         exitByPrint('write file failed !')
+                    savedCount += 1
+                    print(f'[saved] frame {savedCount}: {name}', flush=True)
 
                     lastFrame = frame
                     
